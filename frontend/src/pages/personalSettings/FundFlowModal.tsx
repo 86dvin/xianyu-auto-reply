@@ -2,7 +2,7 @@
  * 个人及用户管理资金流水弹窗
  *
  * 功能：复用个人设置与管理员用户管理弹窗，展示当前用户或指定用户的真实流水
- * 支持类型、描述筛选和后端分页、指定页跳转
+ * 支持流水类型（触发场景）、收支类型、描述筛选和后端分页、指定页跳转
  */
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { Loader2, RefreshCw, Wallet } from 'lucide-react'
@@ -23,10 +23,11 @@ interface Props {
 export function FundFlowModal({ visible, onClose, user }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  const { data, types, page, pageSize, loading, error, load: loadData, tableScrollRef } = useFundFlows(visible, user ? 'user' : 'self', user?.user_id)
+  const { data, types, scenes, page, pageSize, loading, error, load: loadData, tableScrollRef } = useFundFlows(visible, user ? 'user' : 'self', user?.user_id)
   const flows = data?.list ?? []
   const title = user ? `资金流水 · ${user.username}` : '资金流水'
   const [flowType, setFlowType] = useState('')
+  const [scene, setScene] = useState('')
   const [description, setDescription] = useState('')
   const [appliedFilters, setAppliedFilters] = useState<FundFlowFilters>(EMPTY_FILTERS)
 
@@ -43,6 +44,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
   useEffect(() => {
     if (visible) {
       setFlowType('')
+      setScene('')
       setDescription('')
       setAppliedFilters(EMPTY_FILTERS)
     }
@@ -58,6 +60,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
     if (loading) return
     const filters = {
       flowType,
+      scene,
       description: description.trim(),
     }
     setAppliedFilters(filters)
@@ -68,6 +71,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
   const handleReset = () => {
     if (loading) return
     setFlowType('')
+    setScene('')
     setDescription('')
     setAppliedFilters(EMPTY_FILTERS)
     loadData(1, pageSize, EMPTY_FILTERS)
@@ -120,12 +124,20 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
 
         {/* 筛选 */}
         <div className="mb-4 flex flex-wrap items-end gap-4">
+          <label className="flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-400">
+            流水类型
+            <select value={scene} onChange={event => setScene(event.target.value)} className="input-ios w-auto py-1.5 px-3 text-sm">
+              <option value="">全部流水类型</option>
+              {scenes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
           <select
+            aria-label="类型（收支）"
             value={flowType}
             onChange={(e) => handleTypeChange(e.target.value)}
             className="input-ios w-auto py-1.5 px-3 text-sm"
           >
-            <option value="">全部类型</option>
+            <option value="">全部类型（收支）</option>
             {types.map(option => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
@@ -143,7 +155,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
             <button onClick={handleSearch} className="btn-ios-primary text-sm" disabled={loading}>
               查询
             </button>
-            {(appliedFilters.flowType || appliedFilters.description) && (
+            {(appliedFilters.scene || appliedFilters.flowType || appliedFilters.description) && (
               <button onClick={handleReset} className="btn-ios-secondary text-sm text-red-500" disabled={loading}>
                 重置
               </button>
@@ -166,10 +178,12 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
             <table className="table-ios">
               <thead>
                 <tr>
+                  <th className="whitespace-nowrap">流水类型</th>
                   <th className="whitespace-nowrap">类型</th>
                   <th className="whitespace-nowrap">发生额</th>
                   <th className="whitespace-nowrap">发生前余额</th>
                   <th className="whitespace-nowrap">发生后余额</th>
+                  <th className="whitespace-nowrap">上游交易号</th>
                   <th className="whitespace-nowrap">描述</th>
                   <th className="whitespace-nowrap">发生时间（北京时间）</th>
                 </tr>
@@ -177,16 +191,17 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
               <tbody>
                 {!loading && data && flows.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={8}>
                       <div className="empty-state py-8">
                         <Wallet className="empty-state-icon" />
-                        <p className="text-gray-500">{appliedFilters.flowType || appliedFilters.description ? '未找到符合查询条件的流水' : '暂无资金流水记录'}</p>
+                        <p className="text-gray-500">{appliedFilters.scene || appliedFilters.flowType || appliedFilters.description ? '未找到符合查询条件的流水' : '暂无资金流水记录'}</p>
                       </div>
                     </td>
                   </tr>
                 ) : (
                   flows.map(flow => (
                     <tr key={flow.id}>
+                      <td className="whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{flow.scene_label}</td>
                       <td>
                         <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
                           flow.type === 'income'
@@ -195,7 +210,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
                             ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
                             : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
                         }`}>
-                          {types.find(option => option.value === flow.type)?.label ?? flow.type}
+                          {flow.type_label}
                         </span>
                       </td>
                       <td className="text-sm font-medium">
@@ -205,6 +220,7 @@ export function FundFlowModal({ visible, onClose, user }: Props) {
                       </td>
                       <td className="text-sm text-gray-600 dark:text-gray-400">¥{flow.balance_before}</td>
                       <td className="text-sm text-gray-600 dark:text-gray-400">¥{flow.balance_after}</td>
+                      <td className="max-w-[240px] break-all">{flow.trade_no}</td>
                       <td className="max-w-[200px]" title={flow.description || ''}>
                         <span className="text-sm text-gray-500 whitespace-pre-wrap break-words block">{flow.description || '-'}</span>
                       </td>
